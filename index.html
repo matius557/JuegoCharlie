@@ -169,7 +169,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
   <div class="top"><h2 style="margin:0">Editar ruleta</h2><div><button class="bk">Menú</button></div></div>
   <div class="card">
     <label style="margin-top:0">Juegos de la ruleta</label><div class="lst" id="lG"></div><button class="add" id="aG">+ Juego</button>
-    <label class="chk"><input type="checkbox" id="iRep"> No repetir juegos hasta que salgan todos</label>
+    <label class="chk"><input type="checkbox" id="iRep"> Cada juego sale como máximo 2 veces (la 1.ª queda amarilla, la 2.ª roja y se cancela)</label>
   </div>
   <div class="card">
     <div class="two">
@@ -245,6 +245,7 @@ if(!D||!D.cfg)D={cfg:{ini:15,lim:10,rep:true,games:[...DEF_GAMES],teams:['Equipo
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){}};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LIM=()=>Infinity;
+const CNT=(p,g)=>{if(!p.cnt){p.cnt={};(p.used||[]).forEach(x=>p.cnt[x]=1)}return p.cnt[g]||0};
 const cur=()=>D.parts.find(p=>p.id===D.curId);
 const score=p=>p.teams.map(t=>({n:t.n,c:t.c,d:t.d,v:t.c-t.d})).sort((a,b)=>b.v-a.v);
 const today=()=>{const d=new Date();return d.toLocaleDateString('es-UY')+' '+d.toLocaleTimeString('es-UY',{hour:'2-digit',minute:'2-digit'})};
@@ -298,7 +299,7 @@ $('mNew').onclick=()=>{click();$('nName').value='Partida '+(D.parts.length+1);$(
 $('aN').onclick=()=>{tmpN.push('Equipo '+(tmpN.length+1));reN()};
 $('nX').onclick=()=>$('dNew').classList.remove('on');
 $('nOk').onclick=()=>{const t=clean(tmpN);if(!t.length)return;const ini=Math.max(0,parseInt($('nIni').value)||0);
-  const p={id:Date.now(),name:$('nName').value.trim()||'Partida',date:today(),done:false,winner:null,round:1,cur:null,used:[],hist:[],
+  const p={id:Date.now(),name:$('nName').value.trim()||'Partida',date:today(),done:false,winner:null,round:1,cur:null,cnt:{},hist:[],
     teams:t.map(n=>({n,c:ini,d:0,bet:0,o:null}))};
   D.parts.push(p);D.curId=p.id;save();$('dNew').classList.remove('on');show('sGame')};
 
@@ -308,14 +309,14 @@ let rot=0,spinning=false;
 function draw(){
   if(!cv.clientWidth)return;
   const s=Math.round(cv.clientWidth*(devicePixelRatio||1));if(cv.width!==s){cv.width=cv.height=s}
-  const g=D.cfg.games,n=g.length,seg=2*Math.PI/n,r=s/2,p=cur(),used=p?p.used:[];
+  const g=D.cfg.games,n=g.length,seg=2*Math.PI/n,r=s/2,p=cur();
   cx.clearRect(0,0,s,s);cx.save();cx.translate(r,r);
   cx.beginPath();cx.arc(0,0,r*.98,0,7);cx.fillStyle='#fff';cx.fill();
-  for(let i=0;i<n;i++){const a=rot+i*seg,done=D.cfg.rep&&used.includes(g[i]);
+  for(let i=0;i<n;i++){const a=rot+i*seg,k=p&&D.cfg.rep?CNT(p,g[i]):0;
     cx.beginPath();cx.moveTo(0,0);cx.arc(0,0,r*.94,a,a+seg);cx.closePath();
-    cx.fillStyle=i%2?(done?'#c9cbd1':'#ededf0'):(done?'#8c2a4c':'#e8195f');cx.fill();
+    cx.fillStyle=k>=2?(i%2?'#6b2b35':'#561925'):k===1?(i%2?'#fbd862':'#f2b705'):(i%2?'#ededf0':'#e8195f');cx.fill();
     cx.strokeStyle='#fff';cx.lineWidth=s/250;cx.stroke();
-    cx.save();cx.rotate(a+seg/2);cx.textAlign='right';cx.textBaseline='middle';cx.fillStyle=i%2?'#2b2d33':'#fff';
+    cx.save();cx.rotate(a+seg/2);cx.textAlign='right';cx.textBaseline='middle';cx.fillStyle=k>=2?'#ffffff70':k===1?'#2b2d33':(i%2?'#2b2d33':'#fff');
     let fs=r*.085;cx.font=`700 ${fs}px Rubik,sans-serif`;while(cx.measureText(g[i]).width>r*.62&&fs>8){fs--;cx.font=`700 ${fs}px Rubik,sans-serif`}
     cx.fillText(g[i],r*.88,0);cx.restore()}
   cx.beginPath();cx.arc(0,0,r*.17,0,7);cx.fillStyle='#fff';cx.fill();
@@ -326,7 +327,7 @@ const idxAt=a=>{const n=D.cfg.games.length,seg=2*Math.PI/n;return Math.floor((((
 $('spin').onclick=()=>{
   const p=cur();if(spinning||!p||D.cfg.games.length<2)return;
   let pool=D.cfg.games.map((g,i)=>i);
-  if(D.cfg.rep){pool=pool.filter(i=>!p.used.includes(D.cfg.games[i]));if(!pool.length){p.used=[];pool=D.cfg.games.map((g,i)=>i)}}
+  if(D.cfg.rep){pool=pool.filter(i=>CNT(p,D.cfg.games[i])<2);if(!pool.length){p.cnt={};pool=D.cfg.games.map((g,i)=>i)}}
   const pick=pool[Math.floor(Math.random()*pool.length)],seg=2*Math.PI/D.cfg.games.length;
   const want=-(pick*seg+seg*(.2+Math.random()*.6));
   const end=rot-(rot%(2*Math.PI))-2*Math.PI*(5+Math.floor(Math.random()*3))+want;
@@ -337,7 +338,7 @@ $('spin').onclick=()=>{
     const ix=idxAt(rot);if(ix!==last){last=ix;snd(900,.03,'square',.05)}
     if(k<1)return requestAnimationFrame(step);
     spinning=false;$('spin').disabled=false;if(mg)mg.gain.value=vol();
-    const g=D.cfg.games[idxAt(rot)];p.cur=g;if(!p.used.includes(g))p.used.push(g);
+    const g=D.cfg.games[idxAt(rot)];p.cur=g;p.cnt=p.cnt||{};p.cnt[g]=CNT(p,g)+1;
     snd(523,.15,'triangle',.12);setTimeout(()=>snd(659,.15,'triangle',.12),120);setTimeout(()=>snd(784,.35,'triangle',.12),240);
     save();render()};
   requestAnimationFrame(step)};
@@ -386,7 +387,7 @@ $('aG').onclick=()=>{tG.push('');reG();const ins=$('lG').querySelectorAll('input
 $('aT').onclick=()=>{tT.push('Equipo '+(tT.length+1));reT()};
 $('eOk').onclick=()=>{const g=clean(tG),t=clean(tT);if(g.length<2||!t.length)return;
   Object.assign(D.cfg,{games:g,teams:t,ini:Math.max(1,parseInt($('iIni').value)||15),rep:$('iRep').checked});
-  D.parts.forEach(p=>p.used=p.used.filter(x=>g.includes(x)));save();snd(784,.2,'triangle',.1);show('sMenu')};
+  save();snd(784,.2,'triangle',.1);show('sMenu')};
 
 /* partidas */
 function parts(){const L=D.parts.slice().reverse();
